@@ -119,10 +119,12 @@ class Model_Info(object):
         try:
             self.param_names = dat['names']  # Names of parameters in the model
         except:
-            try:
-                self.param_names = np.array(ast.literal_eval(input('Parameter names not found in data, please input parameter names as a list: ')))
-            except:
-                self.param_names = ['hard_time', 'hard_gamma_inner', 'hard_rchar', 'gsmf_log10_phi_one_z0', 'gsmf_log10_phi_one_z1', 'gsmf_log10_phi_one_z2', 'gsmf_log10_phi_two_z0', 'gsmf_log10_phi_two_z1', 'gsmf_log10_phi_two_z2', 'gsmf_log10_mstar_z0', 'gsmf_log10_mstar_z1', 'gsmf_log10_mstar_z2', 'gsmf_alpha_one', 'gsmf_alpha_two', 'gmr_norm0_log10', 'gmr_normz', 'gmr_malpha0', 'gmr_malphaz', 'gmr_mdelta0', 'gmr_mdeltaz', 'gmr_qgamma0', 'gmr_qgammaz', 'gmr_qgammam', 'mmb_mamp_log10', 'mmb_plaw', 'mmb_scatter_dex', 'bf_frac_lo', 'bf_frac_hi', 'bf_width_dex']
+            # self.param_names = librarian.param_spaces_dict[self.param_space_name](nsamples=None).param_names;
+            self.param_names = np.array(librarian.param_spaces_dict[self.param_space_name](nsamples=1).param_names)
+            # try:
+            #     self.param_names = np.array(ast.literal_eval(input('Parameter names not found in data, please input parameter names as a list: ')))
+            # except:
+            #     self.param_names = ['hard_time', 'hard_gamma_inner', 'hard_rchar', 'gsmf_log10_phi_one_z0', 'gsmf_log10_phi_one_z1', 'gsmf_log10_phi_one_z2', 'gsmf_log10_phi_two_z0', 'gsmf_log10_phi_two_z1', 'gsmf_log10_phi_two_z2', 'gsmf_log10_mstar_z0', 'gsmf_log10_mstar_z1', 'gsmf_log10_mstar_z2', 'gsmf_alpha_one', 'gsmf_alpha_two', 'gmr_norm0_log10', 'gmr_normz', 'gmr_malpha0', 'gmr_malphaz', 'gmr_mdelta0', 'gmr_mdeltaz', 'gmr_qgamma0', 'gmr_qgammaz', 'gmr_qgammam', 'mmb_mamp_log10', 'mmb_plaw', 'mmb_scatter_dex', 'bf_frac_lo', 'bf_frac_hi', 'bf_width_dex']
 
         self.param_samples = dat['params']  # Parameter sample associated with each model
         self.ln_like = dat['ln_like']  # Log-likelihood of each model
@@ -152,6 +154,14 @@ class Model_Info(object):
         self.space_class = librarian.param_spaces_dict[self.param_space_name]
         self.fiducial_values = copy.deepcopy(self.space_class.DEFAULTS)
         self.params = copy.deepcopy(self.space_class.DEFAULTS)
+
+        # Some param spaces (e.g. PS_Astro_Strong_All on the ng20-fiducial-pspace branch of holodeck) do not define the
+        # MMBulge redshift-evolution parameters. If any is missing, bhmf()/bhmf_err() hit a KeyError and silently fall
+        # back to a NON-evolving MMBulge relation, dropping the evolution that get_posteriors() reads from the npz.
+        # Default them to 0 (no evolution) so the evolving relation is always used.
+        for par in ('mmb_zplaw_amp', 'mmb_zplaw_slope', 'mmb_zplaw_scatter'):
+            self.fiducial_values.setdefault(par, 0.0)
+            self.params.setdefault(par, 0.0)
 
         self.fiducial_values_err = {'hard_time': 3,
                                     'hard_sepa_init': 5,
@@ -685,7 +695,9 @@ class Model_Info(object):
         bhmf_lower_bound : array
             The 16th percentile of the black hole mass function at the given redshift
         """        
-        self.bhmf_dict = copy.deepcopy(self.space_class.DEFAULTS)
+        # Start from self.params (not DEFAULTS) so parameters that only exist in the npz posteriors, e.g. the MMBulge
+        # redshift-evolution parameters, are carried into the draws instead of being dropped.
+        self.bhmf_dict = copy.deepcopy(self.params)
 
         # assert self.params != self.fiducial_values, "Posteriors have not been calculated yet. Run get_posteriors() before calculating error bars on the BHMF."
 
@@ -795,9 +807,9 @@ class Model_Info(object):
         y : array
             Data for log phiL
         dx : array
-            Y-axis uncertainty in the fit to log phiL
+            X-axis uncertainty in the fit to log phiL
         dy : array
-            X-axis uncertainty in the fit to log phiL, not physical, may be negative
+            Y-axis uncertainty in the fit to log phiL, not physical, may be negative
         """
         dat = np.genfromtxt(path_to_shen_data+"bolometric_data_"+str(redshift)+".txt", dtype=None, encoding=None, names=True)
         return dat['x'], dat['y'], dat['dx'], dat['dy']
